@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package preferences.v1;
+
+option go_package = "github.com/example/notifications-demo/services/preferences-grpc/gen/preferences/v1;preferencesv1";
+
+service PreferencesService {
+  rpc CheckUserQuota(CheckUserQuotaRequest) returns (CheckUserQuotaResponse);
+}
+
+message CheckUserQuotaRequest {
+  string user_id = 1;
+  string channel = 2;
+}
+
+message CheckUserQuotaResponse {
+  bool allowed = 1;
+  int32 remaining = 2;
+  int32 daily_limit = 3;
+}
