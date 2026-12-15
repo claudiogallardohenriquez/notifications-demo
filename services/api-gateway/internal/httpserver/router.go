@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/Nerzal/gocloak/v13"
-	"github.com/example/notifications-demo/services/api-gateway/internal/auth"
-	"github.com/example/notifications-demo/services/api-gateway/internal/config"
-	"github.com/example/notifications-demo/services/api-gateway/internal/gen"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/auth"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/config"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/gen"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/trace"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/go-chi/chi/v5"
 	openapimiddleware "github.com/oapi-codegen/nethttp-middleware"
@@ -89,12 +90,10 @@ func traceIDMiddleware(next http.Handler) http.Handler {
 			traceID = newTraceID()
 		}
 		w.Header().Set("X-Trace-ID", traceID)
-		r = r.WithContext(context.WithValue(r.Context(), traceIDContextKey{}, traceID))
+		r = r.WithContext(trace.WithID(r.Context(), traceID))
 		next.ServeHTTP(w, r)
 	})
 }
-
-type traceIDContextKey struct{}
 
 func newTraceID() string {
 	var id [16]byte
@@ -111,7 +110,7 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 			started := time.Now()
 			rw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(rw, r)
-			traceID, _ := r.Context().Value(traceIDContextKey{}).(string)
+			traceID := trace.IDFromContext(r.Context())
 			logger.Info("http request", "method", r.Method, "path", r.URL.Path, "status", rw.status, "duration_ms", time.Since(started).Milliseconds(), "trace_id", traceID)
 		})
 	}

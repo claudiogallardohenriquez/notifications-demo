@@ -2,10 +2,12 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -14,6 +16,13 @@ type Config struct {
 	KeycloakIssuer   string
 	KeycloakRealm    string
 	KeycloakClientID string
+	DatabaseURL      string
+	DatabaseMaxConns int32
+	RedisAddr        string
+	RedisPassword    string
+	RedisDB          int
+	CacheTTL         time.Duration
+	CacheTimeout     time.Duration
 }
 
 func Load() (Config, error) {
@@ -22,6 +31,9 @@ func Load() (Config, error) {
 		KeycloakURL:      strings.TrimRight(envOr("KEYCLOAK_URL", "http://localhost:8081"), "/"),
 		KeycloakRealm:    envOr("KEYCLOAK_REALM", "notifications-realm"),
 		KeycloakClientID: envOr("KEYCLOAK_CLIENT_ID", "notifications-cli"),
+		DatabaseURL:      envOr("DATABASE_URL", "postgres://notif:notifications-dev-password@localhost:5432/notifications?sslmode=disable"),
+		RedisAddr:        envOr("REDIS_ADDR", "localhost:6379"),
+		RedisPassword:    os.Getenv("REDIS_PASSWORD"),
 	}
 	if strings.TrimSpace(cfg.Port) == "" || strings.Contains(cfg.Port, ":") {
 		return Config{}, fmt.Errorf("PORT must be a port number without a colon")
@@ -42,6 +54,35 @@ func Load() (Config, error) {
 	if err != nil || (issuerURL.Scheme != "http" && issuerURL.Scheme != "https") || issuerURL.Host == "" || issuerURL.User != nil || issuerURL.RawQuery != "" || issuerURL.Fragment != "" {
 		return Config{}, fmt.Errorf("KEYCLOAK_ISSUER must be an absolute HTTP or HTTPS URL")
 	}
+	databaseURL, err := url.ParseRequestURI(cfg.DatabaseURL)
+	if err != nil || (databaseURL.Scheme != "postgres" && databaseURL.Scheme != "postgresql") || databaseURL.Host == "" || databaseURL.Path == "" || databaseURL.Fragment != "" {
+		return Config{}, fmt.Errorf("DATABASE_URL must be a PostgreSQL connection URL")
+	}
+	redisHost, redisPortString, err := net.SplitHostPort(cfg.RedisAddr)
+	redisPort, portErr := strconv.Atoi(redisPortString)
+	if err != nil || strings.TrimSpace(redisHost) == "" || portErr != nil || redisPort < 1 || redisPort > 65535 {
+		return Config{}, fmt.Errorf("REDIS_ADDR must be a host:port address")
+	}
+	redisDB, err := strconv.Atoi(envOr("REDIS_DB", "0"))
+	if err != nil || redisDB < 0 {
+		return Config{}, fmt.Errorf("REDIS_DB must be a non-negative integer")
+	}
+	databaseMaxConns, err := strconv.Atoi(envOr("DATABASE_MAX_CONNS", "8"))
+	if err != nil || databaseMaxConns < 1 || databaseMaxConns > 100 {
+		return Config{}, fmt.Errorf("DATABASE_MAX_CONNS must be between 1 and 100")
+	}
+	cacheTTL, err := time.ParseDuration(envOr("CACHE_TTL", "5m"))
+	if err != nil || cacheTTL <= 0 {
+		return Config{}, fmt.Errorf("CACHE_TTL must be a positive duration")
+	}
+	cacheTimeout, err := time.ParseDuration(envOr("CACHE_TIMEOUT", "100ms"))
+	if err != nil || cacheTimeout <= 0 {
+		return Config{}, fmt.Errorf("CACHE_TIMEOUT must be a positive duration")
+	}
+	cfg.CacheTimeout = cacheTimeout
+	cfg.RedisDB = redisDB
+	cfg.DatabaseMaxConns = int32(databaseMaxConns)
+	cfg.CacheTTL = cacheTTL
 	return cfg, nil
 }
 
