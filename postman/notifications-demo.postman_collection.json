@@ -1,13 +1,36 @@
 {
   "info": {
     "_postman_id": "4dca07e4-6d2e-4ccb-a8d5-bf3471cf02a1",
-    "name": "notifications-demo - Block 1",
-    "description": "Colección local: obtiene un JWT de Keycloak, crea una notificación en el API Gateway y conserva las operaciones de smoke test de Firestore del Bloque 0. El POST del Bloque 1 devuelve una respuesta temporal en memoria; aún no persiste en PostgreSQL.",
+    "name": "notifications-demo",
+    "description": "API de notificaciones. Comprueba el estado, obtiene un token de Keycloak y crea y consulta una notificación.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
-      "name": "1. Obtener token JWT (Keycloak)",
+      "name": "1. Estado del API",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('El API está disponible', function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().status).to.eql('ok');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{api_gateway_url}}/healthz"
+      },
+      "response": []
+    },
+    {
+      "name": "2. Obtener token JWT (Keycloak)",
       "request": {
         "method": "POST",
         "header": [
@@ -58,160 +81,33 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.environment.unset('access_token');",
+              "pm.environment.unset('notification_id');"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('Keycloak responde 200', function () { pm.response.to.have.status(200); });",
-              "const data = pm.response.json();",
-              "pm.test('La respuesta contiene un JWT', function () { pm.expect(data.access_token).to.be.a('string').and.not.empty; });",
-              "pm.environment.set('access_token', data.access_token);",
-              "pm.environment.set('access_token', data.access_token);"
+              "pm.test('Keycloak responde 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test('La respuesta contiene un token', () => pm.expect(data.access_token).to.be.a('string').and.not.empty);",
+              "  if (data.access_token) pm.environment.set('access_token', data.access_token);",
+              "}"
             ]
           }
         }
       ]
     },
     {
-      "name": "2. Crear documento de prueba (Firestore)",
-      "event": [
-        {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.environment.set('document_id', pm.variables.replaceIn('{{$guid}}'));",
-              "pm.collectionVariables.set('document_id', pm.variables.get('document_id'));"
-            ]
-          }
-        },
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Firestore crea el documento', function () { pm.response.to.have.status(200); });",
-              "const data = pm.response.json();",
-              "pm.test('La respuesta identifica el documento creado', function () { pm.expect(data.name).to.include(pm.variables.get('document_id')); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"fields\": {\n    \"source\": { \"stringValue\": \"postman-demo\" },\n    \"status\": { \"stringValue\": \"created\" }\n  }\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "url": {
-          "raw": "http://{{firestore_host}}/v1/projects/{{project_id}}/databases/(default)/documents/postman-smoke?documentId={{document_id}}",
-          "protocol": "http",
-          "host": [
-            "{{firestore_host}}"
-          ],
-          "path": [
-            "v1",
-            "projects",
-            "{{project_id}}",
-            "databases",
-            "(default)",
-            "documents",
-            "postman-smoke"
-          ],
-          "query": [
-            {
-              "key": "documentId",
-              "value": "{{document_id}}"
-            }
-          ]
-        }
-      }
-    },
-    {
-      "name": "3. Leer documento (Firestore)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Firestore lee el documento', function () { pm.response.to.have.status(200); });",
-              "const data = pm.response.json();",
-              "pm.test('El documento contiene los datos enviados', function () { pm.expect(data.fields.status.stringValue).to.eql('created'); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "http://{{firestore_host}}/v1/projects/{{project_id}}/databases/(default)/documents/postman-smoke/{{document_id}}",
-          "protocol": "http",
-          "host": [
-            "{{firestore_host}}"
-          ],
-          "path": [
-            "v1",
-            "projects",
-            "{{project_id}}",
-            "databases",
-            "(default)",
-            "documents",
-            "postman-smoke",
-            "{{document_id}}"
-          ]
-        }
-      }
-    },
-    {
-      "name": "4. Borrar documento (Firestore)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Firestore borra el documento', function () { pm.expect([200, 204]).to.include(pm.response.code); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "DELETE",
-        "header": [],
-        "url": {
-          "raw": "http://{{firestore_host}}/v1/projects/{{project_id}}/databases/(default)/documents/postman-smoke/{{document_id}}",
-          "protocol": "http",
-          "host": [
-            "{{firestore_host}}"
-          ],
-          "path": [
-            "v1",
-            "projects",
-            "{{project_id}}",
-            "databases",
-            "(default)",
-            "documents",
-            "postman-smoke",
-            "{{document_id}}"
-          ]
-        }
-      }
-    },
-    {
-      "name": "5. Crear notificación (API Gateway)",
+      "name": "3. Crear notificación",
       "request": {
         "method": "POST",
         "header": [
@@ -249,18 +145,88 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const token = pm.variables.get('access_token');",
+              "if (!token || token === 'null' || token === 'undefined') {",
+              "  console.error('Obtén un token de Keycloak primero y selecciona el entorno local.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "pm.environment.unset('notification_id');"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('API Gateway crea la notificación', function () { pm.response.to.have.status(201); });",
-              "const data = pm.response.json();",
-              "pm.test('La respuesta contiene ID, estado y fecha', function () {",
-              "  pm.expect(data.id).to.be.a('string').and.not.empty;",
-              "  pm.expect(data.status).to.eql('PENDING');",
-              "  pm.expect(data.createdAt).to.be.a('string').and.not.empty;",
-              "});",
-              "pm.environment.set('notification_id', data.id);"
+              "pm.test('API crea la notificación', () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const data = pm.response.json();",
+              "  pm.test('La respuesta contiene un ID', () => pm.expect(data.id).to.be.a('string').and.not.empty);",
+              "  if (data.id) pm.environment.set('notification_id', data.id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "4. Consultar notificación",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{api_gateway_url}}/api/v1/notifications/{{notification_id}}",
+          "host": [
+            "{{api_gateway_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "notifications",
+            "{{notification_id}}"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const token = pm.variables.get('access_token');",
+              "if (!token || token === 'null' || token === 'undefined') {",
+              "  console.error('Obtén un token de Keycloak primero y selecciona el entorno local.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "const id = pm.variables.get('notification_id');",
+              "if (!id || id === 'null' || id === 'undefined') {",
+              "  console.error('Crea una notificación primero.');",
+              "  pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('API consulta la notificación', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  pm.test('El ID coincide', () => pm.expect(pm.response.json().id).to.eql(pm.variables.get('notification_id')));",
+              "}"
             ]
           }
         }
@@ -272,11 +238,6 @@
     {
       "key": "keycloak_host",
       "value": "localhost:8081",
-      "type": "string"
-    },
-    {
-      "key": "firestore_host",
-      "value": "localhost:8085",
       "type": "string"
     },
     {
@@ -300,11 +261,6 @@
       "type": "secret"
     },
     {
-      "key": "project_id",
-      "value": "notifications-local",
-      "type": "string"
-    },
-    {
       "key": "api_gateway_url",
       "value": "http://localhost:8080",
       "type": "string"
@@ -313,11 +269,6 @@
       "key": "access_token",
       "value": "",
       "type": "secret"
-    },
-    {
-      "key": "document_id",
-      "value": "",
-      "type": "string"
     },
     {
       "key": "notification_id",

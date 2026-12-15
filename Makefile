@@ -1,15 +1,20 @@
-.PHONY: help openapi proto api up down logs
+.PHONY: help openapi proto api db-migrate up down logs
 
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
 
 help:
-	@printf '%s\n' 'Targets:' '  openapi  Generate the strict Chi server from OpenAPI' '  proto    Generate Go gRPC stubs from Protobuf' '  api      Run the API Gateway locally' '  up       Start the local infrastructure' '  down     Stop the local infrastructure' '  logs     Follow infrastructure logs'
+	@printf '%s\n' 'Targets:' '  openapi  Generate the strict Chi server from OpenAPI' '  proto    Generate Go gRPC stubs from Protobuf' '  api      Run the API Gateway locally' '  db-migrate Apply local PostgreSQL migrations' '  up       Start the local infrastructure' '  down     Stop the local infrastructure' '  logs     Follow infrastructure logs'
 
 openapi:
 	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.4.1 --config contracts/openapi/cfg.yaml contracts/openapi/notifications.yaml
 
 api:
-	cd services/api-gateway && go run ./cmd/api-gateway
+	set -a; if [ -f infra/.env ]; then . ./infra/.env; fi; set +a; cd services/api-gateway && go run ./cmd/api-gateway
+
+db-migrate:
+	COMPOSE_PROJECT_NAME=notif-local docker compose -f infra/docker-compose.yml exec -T postgres \
+		psql -U notif -d notifications -v ON_ERROR_STOP=1 \
+		< infra/postgres/migrations/001_notifications_growth_safety.sql
 
 proto:
 	@command -v protoc >/dev/null || (echo 'protoc is required (https://protobuf.dev/installation/)' >&2; exit 1)
@@ -18,9 +23,9 @@ proto:
 	mkdir -p services/preferences-grpc/gen
 	protoc -I contracts/proto \
 		--go_out=services/preferences-grpc/gen \
-		--go_opt=module=github.com/example/notifications-demo/services/preferences-grpc/gen \
+		--go_opt=module=github.com/claudiogallardohenriquez/notifications-demo/services/preferences-grpc/gen \
 		--go-grpc_out=services/preferences-grpc/gen \
-		--go-grpc_opt=module=github.com/example/notifications-demo/services/preferences-grpc/gen \
+		--go-grpc_opt=module=github.com/claudiogallardohenriquez/notifications-demo/services/preferences-grpc/gen \
 		contracts/proto/preferences.proto
 
 up:

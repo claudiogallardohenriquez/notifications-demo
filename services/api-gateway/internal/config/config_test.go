@@ -5,7 +5,9 @@ import "testing"
 func TestLoadUsesNotificationsDemoDefaults(t *testing.T) {
 	for key, value := range map[string]string{
 		"PORT": "", "KEYCLOAK_URL": "", "KEYCLOAK_ISSUER": "",
-		"KEYCLOAK_REALM": "", "KEYCLOAK_CLIENT_ID": "",
+		"KEYCLOAK_REALM": "", "KEYCLOAK_CLIENT_ID": "", "DATABASE_URL": "",
+		"DATABASE_MAX_CONNS": "", "REDIS_ADDR": "", "REDIS_PASSWORD": "",
+		"REDIS_DB": "", "CACHE_TTL": "",
 	} {
 		t.Setenv(key, value)
 	}
@@ -19,6 +21,9 @@ func TestLoadUsesNotificationsDemoDefaults(t *testing.T) {
 	}
 	if cfg.KeycloakIssuer != "http://localhost:8081/realms/notifications-realm" {
 		t.Fatalf("KeycloakIssuer = %q", cfg.KeycloakIssuer)
+	}
+	if cfg.DatabaseMaxConns != 8 || cfg.RedisAddr != "localhost:6379" || cfg.CacheTTL.String() != "5m0s" {
+		t.Fatalf("unexpected persistence defaults: %#v", cfg)
 	}
 }
 
@@ -39,6 +44,30 @@ func TestLoadRejectsUnsafeKeycloakURL(t *testing.T) {
 			t.Setenv("KEYCLOAK_URL", value)
 			if _, err := Load(); err == nil {
 				t.Fatalf("Load() accepted invalid KEYCLOAK_URL %q", value)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsInvalidPersistenceSettings(t *testing.T) {
+	tests := []struct {
+		name  string
+		key   string
+		value string
+	}{
+		{name: "database URL", key: "DATABASE_URL", value: "http://localhost/db"},
+		{name: "Redis address", key: "REDIS_ADDR", value: "localhost"},
+		{name: "Redis port", key: "REDIS_ADDR", value: "localhost:70000"},
+		{name: "Redis host", key: "REDIS_ADDR", value: ":6379"},
+		{name: "Redis database", key: "REDIS_DB", value: "-1"},
+		{name: "database pool size", key: "DATABASE_MAX_CONNS", value: "0"},
+		{name: "cache TTL", key: "CACHE_TTL", value: "0s"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(test.key, test.value)
+			if _, err := Load(); err == nil {
+				t.Fatalf("Load() accepted invalid %s", test.key)
 			}
 		})
 	}

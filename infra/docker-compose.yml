@@ -1,17 +1,18 @@
-name: notifications-local
+name: notif-local
 
 services:
   postgres:
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: notifications
-      POSTGRES_USER: notifications
-      POSTGRES_PASSWORD: notifications-dev-password
+      POSTGRES_USER: notif
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-notifications-dev-password}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ./postgres/migrations:/migrations:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U notifications -d notifications"]
       interval: 5s
@@ -20,9 +21,9 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -39,7 +40,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin-dev-password
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
     volumes:
       - ./keycloak/notifications-realm-realm.json:/opt/keycloak/data/import/notifications-realm-realm.json:ro
 
@@ -49,12 +50,12 @@ services:
     environment:
       FIRESTORE_PROJECT_ID: notifications-local
     ports:
-      - "8085:8080"
+      - "127.0.0.1:8085:8080"
 
   pubsub:
     image: ghcr.io/fbufler/google-pubsub:latest
     ports:
-      - "8086:8085"
+      - "127.0.0.1:8086:8085"
     environment:
       LISTEN_ADDR: ":8085"
       LOG_FORMAT: json

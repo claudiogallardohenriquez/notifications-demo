@@ -2,24 +2,30 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/example/notifications-demo/services/api-gateway/internal/auth"
-	"github.com/example/notifications-demo/services/api-gateway/internal/gen"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/auth"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/gen"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/notification"
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-func newTestHandler() *Handler {
+func newTestHandler(repository *testRepository) *Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(logger)
+	handler, err := New(repository, logger)
+	if err != nil {
+		panic(err)
+	}
+	return handler
 }
 
 func TestCreateNotificationRejectsMissingBody(t *testing.T) {
-	handler := newTestHandler()
+	handler := newTestHandler(&testRepository{})
 	response, err := handler.CreateNotification(context.Background(), gen.CreateNotificationRequestObject{})
 	if err != nil {
 		t.Fatalf("CreateNotification() error = %v", err)
@@ -30,7 +36,7 @@ func TestCreateNotificationRejectsMissingBody(t *testing.T) {
 }
 
 func TestCreateNotificationRequiresPrincipal(t *testing.T) {
-	handler := newTestHandler()
+	handler := newTestHandler(&testRepository{})
 	request := validCreateRequest()
 	response, err := handler.CreateNotification(context.Background(), request)
 	if err != nil {
@@ -42,7 +48,8 @@ func TestCreateNotificationRequiresPrincipal(t *testing.T) {
 }
 
 func TestCreateNotificationBuildsPendingResponse(t *testing.T) {
-	handler := newTestHandler()
+	repository := &testRepository{}
+	handler := newTestHandler(repository)
 	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: "user-123"})
 	request := validCreateRequest()
 	response, err := handler.CreateNotification(ctx, request)
@@ -69,17 +76,45 @@ func TestCreateNotificationBuildsPendingResponse(t *testing.T) {
 	if notification.Metadata == nil || (*notification.Metadata)["source"] != "unit-test" {
 		t.Fatalf("metadata = %#v, want source unit-test", notification.Metadata)
 	}
+	if repository.created.ID != uuid.UUID(notification.Id) {
+		t.Fatalf("repository received ID %s, response contains %s", repository.created.ID, notification.Id)
+	}
 }
 
-func TestGetNotificationReturnsNotFoundPlaceholder(t *testing.T) {
-	handler := newTestHandler()
+func TestGetNotificationReturnsNotFound(t *testing.T) {
+	handler := newTestHandler(&testRepository{getErr: notification.ErrNotFound})
 	request := gen.GetNotificationRequestObject{Id: openapi_types.UUID(uuid.New())}
-	response, err := handler.GetNotification(context.Background(), request)
+	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: "user-123"})
+	response, err := handler.GetNotification(ctx, request)
 	if err != nil {
 		t.Fatalf("GetNotification() error = %v", err)
 	}
 	if _, ok := response.(gen.GetNotification404JSONResponse); !ok {
 		t.Fatalf("response type = %T, want GetNotification404JSONResponse", response)
+	}
+}
+
+func TestGetNotificationRequiresPrincipal(t *testing.T) {
+	handler := newTestHandler(&testRepository{})
+	request := gen.GetNotificationRequestObject{Id: openapi_types.UUID(uuid.New())}
+	response, err := handler.GetNotification(context.Background(), request)
+	if err != nil {
+		t.Fatalf("GetNotification() error = %v", err)
+	}
+	if _, ok := response.(gen.GetNotification401JSONResponse); !ok {
+		t.Fatalf("response type = %T, want GetNotification401JSONResponse", response)
+	}
+}
+
+func TestCreateNotificationMapsRepositoryFailureToInternalError(t *testing.T) {
+	handler := newTestHandler(&testRepository{createErr: errors.New("database unavailable")})
+	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: "user-123"})
+	response, err := handler.CreateNotification(ctx, validCreateRequest())
+	if err != nil {
+		t.Fatalf("CreateNotification() error = %v", err)
+	}
+	if _, ok := response.(gen.CreateNotification500JSONResponse); !ok {
+		t.Fatalf("response type = %T, want CreateNotification500JSONResponse", response)
 	}
 }
 
@@ -94,4 +129,24 @@ func validCreateRequest() gen.CreateNotificationRequestObject {
 			Metadata: &metadata,
 		},
 	}
+}
+
+type testRepository struct {
+	created   notification.Notification
+	createErr error
+	getValue  notification.Notification
+	getErr    error
+}
+
+func (r *testRepository) CreateWithOutbox(_ context.Context, value notification.Notification) (notification.Notification, error) {
+	r.created = value
+	if r.createErr != nil {
+		return notification.Notification{}, r.createErr
+	}
+	value.CreatedAt = time.Now().UTC()
+	return value, nil
+}
+
+func (r *testRepository) GetByID(context.Context, uuid.UUID) (notification.Notification, error) {
+	return r.getValue, r.getErr
 }

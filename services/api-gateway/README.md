@@ -19,7 +19,7 @@ make openapi
 make api
 ```
 
-Valores por defecto: `PORT=8080`, `KEYCLOAK_URL=http://localhost:8081`, `KEYCLOAK_REALM=notifications-realm`, `KEYCLOAK_CLIENT_ID=notifications-cli`.
+Valores por defecto: `PORT=8080`, `KEYCLOAK_URL=http://localhost:8081`, `KEYCLOAK_REALM=notifications-realm`, `KEYCLOAK_CLIENT_ID=notifications-cli`, `DATABASE_URL` local, `DATABASE_MAX_CONNS=8`, `REDIS_ADDR=localhost:6379` y `CACHE_TTL=5m`.
 
 Puedes sobreescribirlos antes de `make api`, por ejemplo:
 
@@ -27,13 +27,17 @@ Puedes sobreescribirlos antes de `make api`, por ejemplo:
 PORT=8080 KEYCLOAK_URL=http://localhost:8081 KEYCLOAK_REALM=notifications-realm KEYCLOAK_CLIENT_ID=notifications-cli make api
 ```
 
-Comprueba el proceso con `curl -i http://localhost:8080/healthz`. Ese endpoint no requiere token. Las rutas de negocio verifican el JWT localmente con el JWKS cacheado por gocloak; sin token o con un token inválido responden `401`. El `POST /api/v1/notifications` devuelve una respuesta `201` temporal, construida en memoria: aún no persiste ni publica un evento. El Bloque 2 conectará la transacción PostgreSQL + outbox.
+Comprueba el proceso con `curl -i http://localhost:8080/healthz`. Ese endpoint no requiere token. Las rutas de negocio verifican el JWT localmente con el JWKS cacheado por gocloak. PostgreSQL es obligatorio al iniciar; Redis es best-effort para que una caída de caché no impida servir lecturas desde PostgreSQL.
+
+Antes de iniciar el API en el Bloque 2, aplica `make db-migrate`. `CreateWithOutbox` guarda notificación y outbox en una transacción; `GetByID` consulta Redis y degrada a PostgreSQL si el caché falla.
 
 ## Puntos de aprendizaje
 
 - `internal/auth/middleware.go`: extracción de `Bearer`, verificación local de firma/JWKS, validación de claims y propagación del principal al context.
-- `internal/handler/handler.go`: construye la respuesta temporal de `CreateNotification`; persistencia y outbox quedan para el Bloque 2.
+- `internal/notification/`: modelo, interfaces de repositorio y caché Redis.
+- `internal/storage/postgres_repository.go`: adaptador PostgreSQL con los pasos guiados para transacción outbox y cache-aside.
+- `internal/handler/handler.go`: traduce entre contrato HTTP y modelo de dominio; depende de una interfaz para facilitar pruebas.
 - `internal/httpserver/router.go`: orden de middlewares, validación dinámica del contrato, trazabilidad y logging.
 - `cmd/api-gateway/main.go`: timeout del servidor y apagado ordenado con `signal.NotifyContext` + `errgroup`.
 
-La implementación no incluye todavía persistencia, consulta de cuota gRPC ni publicación de eventos: corresponden a los bloques posteriores de la especificación.
+La consulta de cuota gRPC y la publicación/consumo de eventos corresponden a los bloques posteriores. El outbox queda listo para que el forwarder del Bloque 3 publique los eventos.
