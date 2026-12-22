@@ -87,6 +87,9 @@ type NotificationStatus string
 // BadRequest defines model for BadRequest.
 type BadRequest = Error
 
+// Forbidden defines model for Forbidden.
+type Forbidden = Error
+
 // InternalError defines model for InternalError.
 type InternalError = Error
 
@@ -316,6 +319,8 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 
 type BadRequestJSONResponse Error
 
+type ForbiddenJSONResponse Error
+
 type InternalErrorJSONResponse Error
 
 type NotFoundJSONResponse Error
@@ -357,6 +362,15 @@ type CreateNotification401JSONResponse struct{ UnauthorizedJSONResponse }
 func (response CreateNotification401JSONResponse) VisitCreateNotificationResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateNotification403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateNotification403JSONResponse) VisitCreateNotificationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -540,23 +554,24 @@ func (sh *strictHandler) GetNotification(w http.ResponseWriter, r *http.Request,
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"H4sIAAAAAAAC/8RW32/bNhD+V4jbHjlLbjug05ubnx6SzGgc7CEwhot4ttlJpEqesriB//eBlGJbjtJk",
-	"QJM92aL0kd/d993x7iG3ZWUNGfaQ3YMjX1njKT58QvWZvtbkOTzl1jCZ+BerqtA5srYm+eKtCWs+X1KJ",
-	"4d/PjuaQwU/JduukeeuTI+esg/V6LUGRz52uwiaQwdjcYqGVcM2BA1hLGBsmZ7BoQK9O4crQXUU5kxKe",
-	"3C05QeHTSOXC8rGtjXp9Fp/J29rlJIxlMQ9nRgITXBUW1dTaM3QLegseUQhxY9VK0F1OpLzgJYncmrle",
-	"1C6kSX8jUehSN3pNrT1Hs2qR/g0U8+TE19oytgypSdaVwZqX1ulv9AaKnWvvtVkI64RuXXxD6MgJtn+T",
-	"GUCAtLuEQw4cIdOFZT1vmexUGSqlwxIWE2crcqzJQzbHwpOEamfpHoIy4bfEuzMyC15CNkzTNJVQarNZ",
-	"kcCriiADz06bRUhPvkRjqAhYMnUJ2TUcnY/GZyBhcnV5ChLGF3+NJhOY9YBLYlTI+DRZdjVtgPbmC+Uc",
-	"gKy5oD2+717AtvbkxlHGuXUlMmRQ11rBo0/XEkL30C6Ifv2A24b7QEE2mZv1cNx0mv8gQ25VDKsnU97j",
-	"ou/dHtO4w/b7PmK7bon8iuKPOWTX37fs005by/v9MOK3asSdTCtk+oV1SdCjjH6JKhI8I9d+122To4vD",
-	"8cUJSDgcX05G04PTo0OQcDwanx0d9rhuL1/xmHZXuUP8ceJmAeopr53m1WXISls6sT5HNS+3T8cPcfz+",
-	"5xTagg17NW+3gS2Zq6YNaDO3Ad9tBwfWsEO24nQ6nQhFhVgg0z+4Eio29ahFrq0hP9h4MusoLEaTMUi4",
-	"JeebPYeDdJCGXNqKDFYaMng/SAfvQUKFvIwxJVjp5HaYmJ2N4ovKNq0lqB1XQzX1dCFoskyeP7Wd5Yf0",
-	"ze+YsCts6Btr2R1B3qXDH0akE2tPH+8ogHlOFZMaiGm482rnyLBQVFrxQFBoL5jKyjp0K4FGhYVwa1dB",
-	"N8/tZfQhTZ9itgk12Rm1ImT4PKRzyUXQh+dBmzkmAIbvnwfszx0B9+6353H7s8Bawq8vSUR35tst39jt",
-	"dgv3eraeSfB1WaJbbRwtUJiu0LK/NJJ7rdaB0IJ6yuOEeK82KnRYEpPzkYk2kMXiAwkGY6eIfanrZ7nj",
-	"zeeur9kj76f/j/e3U+fbGPG1jXFCvOcKcbMS48MmEc2s34hau6Lt8FmSFDbHYmk9Zx/Tj2m4TP4dAFi4",
-	"3EMuDQAA",
+	"H4sIAAAAAAAC/8RXTW/jNhD9K8S0R9aSkxTY6ubNp4skNRIHPQRGQYtji1uJ1JIjb7yB/3tBSrElx1ln",
+	"i032FIvS4zzOm3mcPEJqitJo1OQgeQSLrjTaYXj4KOQNfq7QkX9KjSbU4acoy1ylgpTR0SdntF9zaYaF",
+	"8L9+tTiDBH6JNltH9VsXnVprLKxWKw4SXWpV6TeBBIZ6IXIlma0D9mDF4czYqZIS9duHH2f4FBo9iVSV",
+	"CjUxadAxbYgVgtKMUYZMVJShJk8AJasc2kB2qAmtFnkd4s0J32l8KDH1FBzaBVqG/tNA5drQmam0fHsW",
+	"N+hMZVMMKZr5mIHASCxzI+TYmEth5/gePIJ0bGrkkuFDiihdECs1eqbmlfVpUl+R5apQdXGNjbkSetkg",
+	"3Tso5tCyz5Uh0TDEOll32leUseorvoNiV8o5pefMWKaalpuisGgZmX9R98BDml18kGOLgvDakJo1TFqW",
+	"IKRUfknkI2tKtKTQQTITuUMOZWvpEbwy/m8hHi5RzymDpB/HccyhUHq9woGWJUICjqzSc5+eNBNaY+6x",
+	"qKsCkns4vRoML4HD6O72AjgMr/8ZjEYw2QEukIQUJF4mS7bCNdBMP2FKHkiKctzie/AKtt4OhkHGmbGF",
+	"IEigqpSEZ5+uOHi/UdaLfv+E2xz3iQKvMzfZwXHtNN8hQ2pkONaOTDkn5rvebTENO2y+30WsXS2BX57/",
+	"NYPk/tsl+3Klrfjj9jHCt3JAnUxLQfgbqQJhhzLqNapwcCSocu1qG51enwyvz4HDyfB2NBgfX5yeAIez",
+	"wfDy9GRH1W3lK4RpduUt4s8TN/FQh2llFS1vfVaa1gn9Oago2zydPZ3jz7/H0DSs36t+uzlYRlTWNqD0",
+	"zHh81w6OjSYryLCL8XjEJOZsLgi/iCWTwdSDFqkyGl1vXZNJR2E2GA2BwwKtq/fs9+Je7HNpStSiVJDA",
+	"YS/uHQKHUlAWzhSJUkWLfqRbG4UXpamtxasdVn037XAhqLOMjj42zvJDfPMbRdgV1vvGinfnpYO4/8OI",
+	"dM66w8c7Cggtmaloah4YLvzY4sSiuV2O4vilUGvuUWvQC5D+fkjn1gqgw/2gzUAXEEf7EetRxgP6rwix",
+	"PXp43MEf+3Hb48CKw++vSV137Gt3cDC8du/eT1YTDq4qCmGX66Jmgumu1nx3d0SPSq48oTnS80a+Qaqs",
+	"duwoPmJfMtRh+mnjmXKs2Fz+U8yNnjtGhgltKEPbjLJ8q/XOkbb6rhRWFEhoXTii8uF9YwMHLYILBc/r",
+	"9gpv1f2+q3HyrK/in9NXm4n2f/bEd1b4W1fcOdJWubHpkg1P6kTU/0fUolY2b26PJIpyk4o8M46SD/GH",
+	"2F9U/w0AdOrYhTcOAAA=",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

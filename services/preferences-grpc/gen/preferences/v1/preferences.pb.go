@@ -147,7 +147,7 @@ const file_preferences_proto_rawDesc = "" +
 	"\vdaily_limit\x18\x03 \x01(\x05R\n" +
 	"dailyLimit2u\n" +
 	"\x12PreferencesService\x12_\n" +
-	"\x0eCheckUserQuota\x12%.preferences.v1.CheckUserQuotaRequest\x1a&.preferences.v1.CheckUserQuotaResponseBbZ`github.com/example/notifications-demo/services/preferences-grpc/gen/preferences/v1;preferencesv1b\x06proto3"
+	"\x0eCheckUserQuota\x12%.preferences.v1.CheckUserQuotaRequest\x1a&.preferences.v1.CheckUserQuotaResponseBsZqgithub.com/claudiogallardohenriquez/notifications-demo/services/preferences-grpc/gen/preferences/v1;preferencesv1b\x06proto3"
 
 var (
 	file_preferences_proto_rawDescOnce sync.Once

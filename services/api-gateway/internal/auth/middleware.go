@@ -28,7 +28,7 @@ func ContextWithPrincipal(ctx context.Context, principal Principal) context.Cont
 }
 
 // KeycloakAuthMiddleware validates access tokens locally with Keycloak's cached JWKS.
-func KeycloakAuthMiddleware(client *gocloak.GoCloak, realm, clientID, expectedIssuer string) func(http.Handler) http.Handler {
+func KeycloakAuthMiddleware(client *gocloak.GoCloak, realm, clientID, expectedIssuer string, additionalClientIDs ...string) func(http.Handler) http.Handler {
 	expectedIssuer = strings.TrimRight(expectedIssuer, "/")
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +81,13 @@ func KeycloakAuthMiddleware(client *gocloak.GoCloak, realm, clientID, expectedIs
 				writeJSONError(w, http.StatusUnauthorized, "INVALID_TOKEN", "El JWT no es un access token Bearer")
 				return
 			}
-			if !claimMatchesClient(claimsMap, clientID) {
+			matchesClient := claimMatchesClient(claimsMap, clientID)
+			for _, allowedID := range additionalClientIDs {
+				if allowedID != "" && claimMatchesClient(claimsMap, allowedID) {
+					matchesClient = true
+				}
+			}
+			if !matchesClient {
 				writeJSONError(w, http.StatusUnauthorized, "INVALID_TOKEN", "El token no corresponde al cliente")
 				return
 			}

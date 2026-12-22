@@ -11,29 +11,34 @@ import (
 )
 
 type Config struct {
-	Port             string
-	KeycloakURL      string
-	KeycloakIssuer   string
-	KeycloakRealm    string
-	KeycloakClientID string
-	DatabaseURL      string
-	DatabaseMaxConns int32
-	RedisAddr        string
-	RedisPassword    string
-	RedisDB          int
-	CacheTTL         time.Duration
-	CacheTimeout     time.Duration
+	Port                string
+	KeycloakURL         string
+	KeycloakIssuer      string
+	KeycloakRealm       string
+	KeycloakClientID    string
+	KeycloakWebClientID string
+	DatabaseURL         string
+	DatabaseMaxConns    int32
+	RedisAddr           string
+	RedisPassword       string
+	RedisDB             int
+	CacheTTL            time.Duration
+	CacheTimeout        time.Duration
+	PreferencesAddr     string
+	PreferencesTimeout  time.Duration
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		Port:             envOr("PORT", "8080"),
-		KeycloakURL:      strings.TrimRight(envOr("KEYCLOAK_URL", "http://localhost:8081"), "/"),
-		KeycloakRealm:    envOr("KEYCLOAK_REALM", "notifications-realm"),
-		KeycloakClientID: envOr("KEYCLOAK_CLIENT_ID", "notifications-cli"),
-		DatabaseURL:      envOr("DATABASE_URL", "postgres://notif:notifications-dev-password@localhost:5432/notifications?sslmode=disable"),
-		RedisAddr:        envOr("REDIS_ADDR", "localhost:6379"),
-		RedisPassword:    os.Getenv("REDIS_PASSWORD"),
+		Port:                envOr("PORT", "8080"),
+		PreferencesAddr:     envOr("PREFERENCES_ADDR", "localhost:50051"),
+		KeycloakURL:         strings.TrimRight(envOr("KEYCLOAK_URL", "http://localhost:8081"), "/"),
+		KeycloakRealm:       envOr("KEYCLOAK_REALM", "notifications-realm"),
+		KeycloakClientID:    envOr("KEYCLOAK_CLIENT_ID", "notifications-cli"),
+		KeycloakWebClientID: envOr("KEYCLOAK_WEB_CLIENT_ID", "notifications-web"),
+		DatabaseURL:         envOr("DATABASE_URL", "postgres://notif:notifications-dev-password@localhost:5432/notifications?sslmode=disable"),
+		RedisAddr:           envOr("REDIS_ADDR", "localhost:6379"),
+		RedisPassword:       os.Getenv("REDIS_PASSWORD"),
 	}
 	if strings.TrimSpace(cfg.Port) == "" || strings.Contains(cfg.Port, ":") {
 		return Config{}, fmt.Errorf("PORT must be a port number without a colon")
@@ -79,6 +84,11 @@ func Load() (Config, error) {
 	if err != nil || cacheTimeout <= 0 {
 		return Config{}, fmt.Errorf("CACHE_TIMEOUT must be a positive duration")
 	}
+	preferencesTimeout, err := time.ParseDuration(envOr("PREFERENCES_TIMEOUT", "2s"))
+	if err != nil || preferencesTimeout <= 0 {
+		return Config{}, fmt.Errorf("PREFERENCES_TIMEOUT must be a positive duration")
+	}
+	cfg.PreferencesTimeout = preferencesTimeout
 	cfg.CacheTimeout = cacheTimeout
 	cfg.RedisDB = redisDB
 	cfg.DatabaseMaxConns = int32(databaseMaxConns)

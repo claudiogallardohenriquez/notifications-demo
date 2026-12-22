@@ -17,7 +17,7 @@ import (
 
 func newTestHandler(repository *testRepository) *Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler, err := New(repository, logger)
+	handler, err := New(repository, testQuota{}, logger)
 	if err != nil {
 		panic(err)
 	}
@@ -50,8 +50,8 @@ func TestCreateNotificationRequiresPrincipal(t *testing.T) {
 func TestCreateNotificationBuildsPendingResponse(t *testing.T) {
 	repository := &testRepository{}
 	handler := newTestHandler(repository)
-	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: "user-123"})
 	request := validCreateRequest()
+	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: request.Body.UserId.String()})
 	response, err := handler.CreateNotification(ctx, request)
 	if err != nil {
 		t.Fatalf("CreateNotification() error = %v", err)
@@ -108,8 +108,9 @@ func TestGetNotificationRequiresPrincipal(t *testing.T) {
 
 func TestCreateNotificationMapsRepositoryFailureToInternalError(t *testing.T) {
 	handler := newTestHandler(&testRepository{createErr: errors.New("database unavailable")})
-	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: "user-123"})
-	response, err := handler.CreateNotification(ctx, validCreateRequest())
+	request := validCreateRequest()
+	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: request.Body.UserId.String()})
+	response, err := handler.CreateNotification(ctx, request)
 	if err != nil {
 		t.Fatalf("CreateNotification() error = %v", err)
 	}
@@ -149,4 +150,50 @@ func (r *testRepository) CreateWithOutbox(_ context.Context, value notification.
 
 func (r *testRepository) GetByID(context.Context, uuid.UUID) (notification.Notification, error) {
 	return r.getValue, r.getErr
+}
+
+type testQuota struct{}
+
+func (testQuota) Check(context.Context, string, string) error { return nil }
+
+func TestCreateNotificationRejectsAnotherRecipient(t *testing.T) {
+	repository := &testRepository{}
+	handler := newTestHandler(repository)
+	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: uuid.NewString()})
+	response, err := handler.CreateNotification(ctx, validCreateRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := response.(gen.CreateNotification403JSONResponse); !ok {
+		t.Fatalf("response = %T, want 403", response)
+	}
+	if repository.created.ID != uuid.Nil {
+		t.Fatal("unauthorized notification was saved")
+	}
+}
+
+func TestGetNotificationHidesAnotherUsersNotification(t *testing.T) {
+	handler := newTestHandler(&testRepository{getValue: notification.Notification{ID: uuid.New(), UserID: uuid.New()}})
+	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: uuid.NewString()})
+	response, err := handler.GetNotification(ctx, gen.GetNotificationRequestObject{Id: openapi_types.UUID(uuid.New())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := response.(gen.GetNotification404JSONResponse); !ok {
+		t.Fatalf("response = %T, want 404", response)
+	}
+}
+
+func TestGetNotificationAllowsOwner(t *testing.T) {
+	owner := uuid.New()
+	id := uuid.New()
+	handler := newTestHandler(&testRepository{getValue: notification.Notification{ID: id, UserID: owner}})
+	ctx := auth.ContextWithPrincipal(context.Background(), auth.Principal{Subject: owner.String()})
+	response, err := handler.GetNotification(ctx, gen.GetNotificationRequestObject{Id: openapi_types.UUID(id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := response.(gen.GetNotification200JSONResponse); !ok {
+		t.Fatalf("response = %T, want 200", response)
+	}
 }
