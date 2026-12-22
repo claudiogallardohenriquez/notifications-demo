@@ -63,3 +63,7 @@ make db-migrate
 ```
 
 Revisión del esquema, propósito de cada índice y guía para crecimiento de tablas: [`docs/bloque-2.md`](docs/bloque-2.md).
+
+## Análisis estático
+
+Ejecuta `make lint` para comprobar el formato de Go y ejecutar `go vet` en los tres módulos del backend. El frontend se mantiene en su propio repositorio.

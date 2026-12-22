@@ -15,10 +15,13 @@ import (
 	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/handler"
 	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/httpserver"
 	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/notification"
+	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/preferences"
 	"github.com/claudiogallardohenriquez/notifications-demo/services/api-gateway/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -81,7 +84,13 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("create notification repository: %w", err)
 	}
-	apiHandler, err := handler.New(repository, logger)
+	preferencesConn, err := grpc.NewClient(cfg.PreferencesAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return fmt.Errorf("create preferences client: %w", err)
+	}
+	defer preferencesConn.Close()
+	quota := preferences.NewClient(preferencesConn, cfg.PreferencesTimeout)
+	apiHandler, err := handler.New(repository, quota, logger)
 	if err != nil {
 		return fmt.Errorf("create HTTP handler: %w", err)
 	}

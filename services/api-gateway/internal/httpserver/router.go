@@ -41,7 +41,7 @@ func NewRouter(cfg config.Config, logger *slog.Logger, api gen.StrictServerInter
 
 	apiRouter := chi.NewRouter()
 	keycloak := gocloak.NewClient(cfg.KeycloakURL)
-	apiRouter.Use(auth.KeycloakAuthMiddleware(keycloak, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakIssuer))
+	apiRouter.Use(auth.KeycloakAuthMiddleware(keycloak, cfg.KeycloakRealm, cfg.KeycloakClientID, cfg.KeycloakIssuer, cfg.KeycloakWebClientID))
 	apiRouter.Use(maxRequestBodySize(1 << 20))
 	apiRouter.Use(openapimiddleware.OapiRequestValidatorWithOptions(spec, &openapimiddleware.Options{
 		Options: openapi3filter.Options{

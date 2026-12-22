@@ -1,4 +1,4 @@
-.PHONY: help openapi proto api db-migrate up down logs
+.PHONY: help openapi proto api preferences worker db-migrate lint up down logs
 
 export PATH := $(shell go env GOPATH)/bin:$(PATH)
 
@@ -10,6 +10,18 @@ openapi:
 
 api:
 	set -a; if [ -f infra/.env ]; then . ./infra/.env; fi; set +a; cd services/api-gateway && go run ./cmd/api-gateway
+
+preferences:
+	cd services/preferences-grpc && go run ./cmd/preferences-grpc
+
+worker:
+	set -a; if [ -f infra/.env ]; then . ./infra/.env; fi; set +a; cd services/dispatch-worker && FIRESTORE_EMULATOR_HOST=localhost:8085 PUBSUB_EMULATOR_HOST=localhost:8086 GOOGLE_CLOUD_PROJECT=notifications-local go run ./cmd/dispatch-worker
+
+lint:
+	@unformatted=$$(gofmt -l services); if [ -n "$$unformatted" ]; then printf 'Archivos sin gofmt:\n%s\n' "$$unformatted"; exit 1; fi
+	@set -e; for module in services/api-gateway services/preferences-grpc services/dispatch-worker; do \
+		printf 'go vet %s\n' "$$module"; (cd "$$module" && go vet ./...); \
+	done
 
 db-migrate:
 	COMPOSE_PROJECT_NAME=notif-local docker compose -f infra/docker-compose.yml exec -T postgres \

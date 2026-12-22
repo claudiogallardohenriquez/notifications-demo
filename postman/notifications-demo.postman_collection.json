@@ -86,7 +86,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.environment.unset('access_token');",
-              "pm.environment.unset('notification_id');"
+              "pm.environment.unset('notification_id');",
+              "pm.environment.unset('user_id');"
             ]
           }
         },
@@ -99,7 +100,15 @@
               "if (pm.response.code === 200) {",
               "  const data = pm.response.json();",
               "  pm.test('La respuesta contiene un token', () => pm.expect(data.access_token).to.be.a('string').and.not.empty);",
-              "  if (data.access_token) pm.environment.set('access_token', data.access_token);",
+              "  if (data.access_token) {",
+              "    const Buffer = require('buffer').Buffer;",
+              "    const payload = JSON.parse(Buffer.from(data.access_token.split('.')[1], 'base64url').toString('utf8'));",
+              "    pm.test('El token contiene sub', () => pm.expect(payload.sub).to.be.a('string').and.not.empty);",
+              "    if (payload.sub) {",
+              "      pm.environment.set('access_token', data.access_token);",
+              "      pm.environment.set('user_id', payload.sub);",
+              "    }",
+              "  }",
               "}"
             ]
           }
@@ -124,7 +133,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"userId\": \"{{$guid}}\",\n  \"channel\": \"EMAIL\",\n  \"title\": \"Prueba desde Postman\",\n  \"body\": \"Notificación de prueba del Bloque 1\",\n  \"metadata\": {\n    \"source\": \"postman\",\n    \"demo\": true\n  }\n}",
+          "raw": "{\n  \"userId\": \"{{user_id}}\",\n  \"channel\": \"EMAIL\",\n  \"title\": \"Prueba desde Postman\",\n  \"body\": \"Notificación de prueba\",\n  \"metadata\": {\n    \"source\": \"postman\",\n    \"demo\": true\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -154,6 +163,7 @@
               "  console.error('Obtén un token de Keycloak primero y selecciona el entorno local.');",
               "  pm.execution.skipRequest();",
               "}",
+              "if (!pm.variables.get('user_id')) { console.error('Obtén un token de Keycloak primero.'); pm.execution.skipRequest(); }",
               "pm.environment.unset('notification_id');"
             ]
           }
@@ -274,6 +284,10 @@
       "key": "notification_id",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": ""
     }
   ]
 }
